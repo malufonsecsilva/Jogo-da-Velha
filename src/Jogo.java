@@ -6,17 +6,26 @@ public class Jogo {
     private int indiceAtual;
     private StatusPartida status;
     private Jogador vencedor;
-    private final RegraPosicionamento posicionamento = new PosicaoLivre();
-    private final CondicaoVitoria condicaoVitoria = new Alinhamento(3);
+    private final RegraPosicionamento posicionamento;
+    private final CondicaoVitoria condicaoVitoria;
+    private final int linhas;
+    private final int colunas;
 
-    public Jogo(Jogador jogador1, Jogador jogador2, Console console) {
-        this.jogadores = new Jogador[] {jogador1, jogador2};
-        this.console = console;
-        reiniciar();
+    public Jogo(Jogador jogador1, Jogador jogador2, Console console,
+            int linhas, int colunas,
+            RegraPosicionamento posicionamento,
+            CondicaoVitoria condicaoVitoria) {
+            this.jogadores = new Jogador[] {jogador1, jogador2};
+            this.console = console;
+            this.linhas = linhas;
+            this.colunas = colunas;
+            this.posicionamento = posicionamento;
+            this.condicaoVitoria = condicaoVitoria;
+            reiniciar();
     }
 
     public void reiniciar() {
-        this.tabuleiro = new Tabuleiro(3, 3);
+        this.tabuleiro = new Tabuleiro(linhas, colunas);
         this.indiceAtual = 0;
         this.status = StatusPartida.EM_ANDAMENTO;
         this.vencedor = null;
