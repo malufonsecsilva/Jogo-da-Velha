@@ -1,209 +1,118 @@
-# Jogo-da-Velha# Jogo da Velha (Java, terminal)
+# Board Game Engine — Em andamento - Jogo da velha + Ligue 4
 
-Checkpoint 1 — O primeiro jogo
+Projeto da disciplina Linguagem de Programação Orientada a Objetos (LPOO), 2026.2.
 
-**Integrantes do grupo:**
-Maria Luiza Fonseca Silva
-Julia de Andrade Leal
+**Integrantes:** Maria Luiza Fonseca Silva e Julia de Andrade Leal.
 
-## Sobre o jogo
+A aplicação executa o **Jogo da Velha** e o **Ligue 4** no terminal com o mesmo fluxo de partida. O arquivo JSON determina as dimensões do tabuleiro, a ordem das peças, a regra de posicionamento e a quantidade de peças necessárias para vencer.
 
-Jogo da Velha para dois jogadores, executado pelo terminal e feito em Java com orientação a objetos.
+## Jogos disponíveis
 
-### Regras
-- O tabuleiro tem 3 linhas e 3 colunas.
-- O Jogador 1 usa **X** e o Jogador 2 usa **O**. Os jogadores se alternam, começando pelo X.
-- Em cada turno, o jogador escolhe uma casa livre.
-- Vence quem completar uma **linha**, uma **coluna** ou uma **diagonal** com a própria peça.
-- Se o tabuleiro ficar cheio sem vencedor, a partida termina em **empate** ("deu velha").
+| Jogo | Arquivo | Tabuleiro | Entrada por turno | Vitória |
+|---|---|---|---|---|
+| Jogo da Velha | `games/jogo_da_velha.json` | 3 linhas × 3 colunas | Linha e coluna, como `2 3` | 3 peças alinhadas |
+| Ligue 4 | `games/ligue_4.json` | 6 linhas × 7 colunas | Coluna, como `3` | 4 peças alinhadas |
 
-### Funcionalidades
-- Tabuleiro 3x3 exibido no terminal após cada jogada
-- Dois jogadores com nome e peça
-- Controle de turnos
-- Validação das jogadas (formato digitado, casa fora do tabuleiro e casa ocupada)
-- Condição de vitória e de empate
-- Opção de jogar novamente e encerramento correto da partida
-- Os jogadores são salvos em `jogadores.json` e podem ser reutilizados na próxima execução
-
-## Requisitos
-
-- Java 11 ou superior (para conferir, rode `java -version` e `javac -version` no terminal)
+Os jogadores se alternam após cada jogada válida. Uma jogada inválida mantém o turno da mesma pessoa. O alinhamento pode ser horizontal, vertical ou diagonal. Se o tabuleiro encher sem vitória, a partida termina em empate.
 
 ## Como compilar e executar
 
-1. Abra o terminal **dentro da pasta do projeto** (a pasta que contém `src/` e este `README.md`).
-2. Compile:
+Use o **JDK 11 ou superior** e mantenha `gson-2.11.0.jar` na pasta `lib/`. Confira a instalação com `java -version` e `javac -version`. Abra o terminal na raiz do projeto, onde ficam `src/`, `games/` e `lib/`. O VS Code é opcional.
 
-```bash
-javac -d out src/*.java
+Compile uma vez:
+
+```sh
+javac -encoding UTF-8 -cp "lib/gson-2.11.0.jar" -d out src/*.java
 ```
 
-3. Execute:
+No **Windows (PowerShell)**, execute um jogo por vez:
 
-```bash
-java -cp out Main
+```powershell
+java -cp "out;lib/gson-2.11.0.jar" Main games/jogo_da_velha.json
+java -cp "out;lib/gson-2.11.0.jar" Main games/ligue_4.json
 ```
 
-> Execute sempre os comandos a partir da mesma pasta. O arquivo `jogadores.json` é criado nela.
+No **Linux ou macOS**, use:
 
-## Como jogar
-
-1. Digite o nome do Jogador 1 (X) e do Jogador 2 (O).
-   - Se existir um `jogadores.json` com dois jogadores salvos, o jogo pergunta se você quer reutilizá-los. Digite `s` para sim ou `n` para pedir novos nomes.
-2. A cada turno, digite **linha e coluna** (de 1 a 3), separadas por espaço.
-   - Exemplo: `2 3` marca a linha 2, coluna 3.
-3. Ao final da partida, digite `s` para jogar de novo ou `n` para encerrar.
-
-Exemplo de tela:
-
-```
-     1   2   3
-   +---+---+---+
- 1 | X | X | X |
-   +---+---+---+
- 2 | O |   |   |
-   +---+---+---+
- 3 | O |   |   |
-   +---+---+---+
-Vitória de Maria (X)!
-Jogar novamente? (s/n):
+```sh
+java -cp "out:lib/gson-2.11.0.jar" Main games/jogo_da_velha.json
+java -cp "out:lib/gson-2.11.0.jar" Main games/ligue_4.json
 ```
 
-## Estrutura do projeto
+Sem o caminho do JSON, `Main` abre o Jogo da Velha. Se houver jogadores salvos em `jogadores.json` com as mesmas peças na mesma ordem, o programa oferece reutilizar seus nomes.
 
-```
-jogo-da-velha/
-├── src/
-│   ├── Main.java
-│   ├── Jogo.java
-│   ├── Tabuleiro.java
-│   ├── Jogador.java
-│   ├── Jogada.java
-│   ├── Peca.java
-│   ├── StatusPartida.java
-│   ├── Console.java
-│   └── RepositorioJogadores.java
-├── docs/
-│   └── diagrama-classes.puml
-├── .gitignore
-└── README.md
-```
+## Configuração dos jogos
 
-## Classes e responsabilidades
+O `CarregadorJogo` lê o JSON com Gson, valida os campos e instancia as regras que serão passadas a `Jogo`.
 
-| Classe | Responsabilidade |
+| Campo | Comportamento |
 |---|---|
-| `Main` | Ponto de entrada. Cria os jogadores (novos ou salvos) e inicia o `Jogo`. |
-| `Jogo` | Controla a partida: turnos, jogada inválida, vitória, empate e jogar novamente. |
-| `Tabuleiro` | Guarda as casas, valida jogadas, detecta vitória e tabuleiro cheio e exibe o tabuleiro. |
-| `Jogador` | Guarda o nome e a peça do jogador. |
-| `Jogada` | Representa a linha e a coluna escolhidas. |
-| `Peca` | Enum com `X`, `O` e `VAZIA`. |
-| `StatusPartida` | Enum com `EM_ANDAMENTO`, `VITORIA` e `EMPATE`. |
-| `Console` | Isola toda a leitura do teclado (`Scanner`). |
-| `RepositorioJogadores` | Salva e carrega os jogadores no arquivo `jogadores.json`. |
+| `game` | Nome exibido no início. |
+| `board.rows` e `board.columns` | Dimensões entre 1 e 99. |
+| `players.count` e `players.symbols` | Esta versão aceita dois jogadores com símbolos distintos, `X` e `O`. A ordem da lista define quem joga primeiro. |
+| `rules.placement` | `EMPTY_POSITION` seleciona uma casa livre. `GRAVITY` seleciona a casa livre mais baixa da coluna. |
+| `rules.winCondition.type` e `quantity` | `ALIGNMENT` verifica o número configurado de peças consecutivas. |
 
-## Onde cada dado é armazenado
+## Arquitetura
 
-| Dado | Classe | Atributo |
-|---|---|---|
-| Os 2 jogadores | `Jogo` | `Jogador[] jogadores` |
-| Nome e peça de cada jogador | `Jogador` | `nome`, `peca` |
-| Jogador da vez | `Jogo` | `indiceAtual` |
-| Tabuleiro | `Jogo` | `Tabuleiro tabuleiro` |
-| Peças em cada casa | `Tabuleiro` | `Peca[][] casas` |
-| Jogada digitada | `Jogada` | `linha`, `coluna` |
-| Estado da partida | `Jogo` | `status` |
-| Vencedor | `Jogo` | `vencedor` |
-| Entrada do teclado | `Console` | `Scanner scanner` |
-| Jogadores salvos em disco | `RepositorioJogadores` | arquivo `jogadores.json` |
+- `Main` escolhe o arquivo, prepara os jogadores e inicia a partida. `Console` recebe as entradas do terminal.
+- `CarregadorJogo` associa os identificadores do JSON às implementações. Ele usa um `Map` para selecionar a regra de posicionamento.
+- `Jogo` reúne jogadores, tabuleiro e regras. Controla os turnos, consulta a condição de vitória e encerra ou reinicia a partida.
+- `Tabuleiro` encapsula a matriz de peças e valida os limites e a ocupação das casas.
+- `RegraPosicionamento` e `CondicaoVitoria` são contratos. O polimorfismo aparece quando `Jogo` chama a regra selecionada sem depender da classe concreta.
+- Erros de leitura ou de configuração são tratados antes da partida. Entradas inválidas durante a partida geram uma mensagem e uma nova tentativa.
 
-### Formato do `jogadores.json`
-
-```json
-[
-  {"nome": "Ana", "peca": "X"},
-  {"nome": "Bia", "peca": "O"}
-]
-```
-
-O arquivo é criado automaticamente na primeira execução. Não é preciso criá-lo manualmente.
-
-## Diagrama de classes
-
-O diagrama em PlantUML está em `docs/diagrama-classes.puml`.
+### Diagrama de classes
 
 ```mermaid
 classDiagram
-  class Main
-  class Jogo {
-    -Tabuleiro tabuleiro
-    -Jogador[] jogadores
-    -int indiceAtual
-    -StatusPartida status
-    -Jogador vencedor
-    +iniciar()
-  }
-  class Tabuleiro {
-    -Peca[][] casas
-    +jogadaValida(Jogada) boolean
-    +colocar(Jogada, Peca)
-    +temVitoria(Peca) boolean
-    +estaCheio() boolean
-    +exibir()
-  }
-  class Jogador {
-    -String nome
-    -Peca peca
-  }
-  class Jogada {
-    -int linha
-    -int coluna
-  }
-  class Console {
-    -Scanner scanner
-    +lerNome(String) String
-    +lerJogada(Jogador) Jogada
-    +perguntarSimNao(String) boolean
-  }
-  class RepositorioJogadores {
-    -Path arquivo
-    +salvar(List~Jogador~)
-    +carregar() List~Jogador~
-  }
-  class Peca {
-    <<enumeration>>
-    X
-    O
-    VAZIA
-  }
-  class StatusPartida {
-    <<enumeration>>
-    EM_ANDAMENTO
-    VITORIA
-    EMPATE
-  }
-  Main --> Jogo
-  Main --> Console
-  Main --> RepositorioJogadores
-  Jogo *-- Tabuleiro
-  Jogo o-- Jogador : 2
-  Jogo --> Console
-  Jogo --> StatusPartida
-  Jogador --> Peca
-  Tabuleiro o-- Peca
-  Console ..> Jogada
-  Tabuleiro ..> Jogada
-  RepositorioJogadores ..> Jogador
+    direction TB
+    Main ..> CarregadorJogo
+    Main ..> Jogo : cria
+    Main ..> RepositorioJogadores
+    CarregadorJogo ..> Configuracao : cria
+    Configuracao --> RegraPosicionamento
+    Configuracao --> CondicaoVitoria
+    Jogo *-- Tabuleiro
+    Jogo --> Jogador : controla turnos
+    Jogo --> Console
+    Jogo --> StatusPartida
+    Jogo --> RegraPosicionamento
+    Jogo --> CondicaoVitoria
+    Jogador --> Peca
+    Tabuleiro --> Peca
+    RegraPosicionamento ..> Jogada : resolve
+    RegraPosicionamento <|.. PosicaoLivre
+    RegraPosicionamento <|.. Gravidade
+    CondicaoVitoria <|.. Alinhamento
+    class RegraPosicionamento {
+        <<interface>>
+    }
+    class CondicaoVitoria {
+        <<interface>>
+    }
 ```
 
-## Demonstração
+As setas pontilhadas com triângulo mostram a implementação das interfaces. O losango preenchido indica que `Jogo` cria e mantém seu próprio `Tabuleiro`.
 
+## Demonstração no terminal
 
+Cadastre ou reutilize os jogadores. Digite uma jogada por linha e pressione Enter após cada uma.
 
-1. Iniciar o jogo e informar os nomes dos jogadores.
-2. Tentar uma jogada inválida: texto no lugar de número, casa fora do tabuleiro (`5 5`) e casa já ocupada.
-3. Jogar até haver uma **vitória**.
-4. Jogar de novo e forçar um **empate**.
-5. Encerrar com `n`, abrir o jogo novamente e mostrar a pergunta para reutilizar os jogadores salvos.
+| Cenário | Jogadas em ordem | Resultado esperado |
+|---|---|---|
+| Vitória no Jogo da Velha | `1 1`, `1 2`, `2 2`, `1 3`, `3 3` | O primeiro jogador vence na diagonal. |
+| Vitória no Ligue 4 | `1`, `1`, `2`, `2`, `3`, `3`, `4` | O primeiro jogador vence com quatro peças na última linha. |
+| Casa ocupada no Jogo da Velha | `1 1`, `1 1` | A segunda jogada é rejeitada e o segundo jogador continua com a vez. |
+
+### Demonstração de uma nova configuração
+
+1. Copie `games/jogo_da_velha.json` para `games/velha_5x5.json`.
+2. Na cópia, mude `board.rows` e `board.columns` para `5` e `rules.winCondition.quantity` para `4`.
+3. Execute o mesmo comando do Jogo da Velha com `games/velha_5x5.json` no final, usando as classes já compiladas.
+4. Digite `5 1`, `4 1`, `5 2`, `4 2`, `5 3`, `4 3`, `5 4`. O tabuleiro deve ter 25 casas, e o primeiro jogador deve vencer apenas na última jogada, ao completar quatro peças.
+
+## Histórico do projeto
+
+- `checkpoint-1` preserva a versão anterior à mesclagem do Checkpoint 2.
+- `checkpoint-2` registra a separação das regras, a parametrização da partida e o carregamento dos jogos por JSON.
