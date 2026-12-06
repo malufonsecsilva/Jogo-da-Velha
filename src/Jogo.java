@@ -6,15 +6,26 @@ public class Jogo {
     private int indiceAtual;
     private StatusPartida status;
     private Jogador vencedor;
+    private final RegraPosicionamento posicionamento;
+    private final CondicaoVitoria condicaoVitoria;
+    private final int linhas;
+    private final int colunas;
 
-    public Jogo(Jogador jogador1, Jogador jogador2, Console console) {
-        this.jogadores = new Jogador[] {jogador1, jogador2};
-        this.console = console;
-        reiniciar();
+    public Jogo(Jogador jogador1, Jogador jogador2, Console console,
+            int linhas, int colunas,
+            RegraPosicionamento posicionamento,
+            CondicaoVitoria condicaoVitoria) {
+            this.jogadores = new Jogador[] {jogador1, jogador2};
+            this.console = console;
+            this.linhas = linhas;
+            this.colunas = colunas;
+            this.posicionamento = posicionamento;
+            this.condicaoVitoria = condicaoVitoria;
+            reiniciar();
     }
 
     public void reiniciar() {
-        this.tabuleiro = new Tabuleiro(3, 3);
+        this.tabuleiro = new Tabuleiro(linhas, colunas);
         this.indiceAtual = 0;
         this.status = StatusPartida.EM_ANDAMENTO;
         this.vencedor = null;
@@ -50,17 +61,19 @@ public class Jogo {
 
     private void executarTurno(Jogador atual) {
         while (true) {
-            Jogada jogada = console.lerJogada(atual);
-            if (tabuleiro.jogadaValida(jogada)) {
+            try {
+                int[] entrada = console.lerJogada(atual, posicionamento.instrucao());
+                Jogada jogada = posicionamento.resolver(tabuleiro, entrada);
                 tabuleiro.colocar(jogada, atual.getPeca());
                 return;
+            } catch (IllegalArgumentException e) {
+                System.out.println("Jogada inválida: " + e.getMessage());
             }
-            System.out.println("Jogada inválida: casa fora do tabuleiro ou já ocupada.");
         }
     }
 
     private void atualizarStatus(Jogador atual) {
-        if (tabuleiro.temVitoria(atual.getPeca(), 3)) {
+        if (condicaoVitoria.atingida(tabuleiro, atual.getPeca())) {
             status = StatusPartida.VITORIA;
             vencedor = atual;
         } else if (tabuleiro.estaCheio()) {
