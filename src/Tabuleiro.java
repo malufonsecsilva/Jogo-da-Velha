@@ -1,3 +1,5 @@
+import java.util.Objects;
+
 public class Tabuleiro {
     private final int linhas;
     private final int colunas;
@@ -16,11 +18,11 @@ public class Tabuleiro {
     }
 
     public int getLinhas() {
-    return linhas;
+        return linhas;
     }
 
     public int getColunas() {
-    return colunas;
+        return colunas;
     }
 
     public boolean dentroDosLimites(Jogada jogada) {
@@ -33,63 +35,70 @@ public class Tabuleiro {
     }
 
     public Peca getPeca(int linha, int coluna) {
-    return casas[linha][coluna];
+        if (!dentroDosLimites(linha, coluna)) {
+            throw new ExcecaoPosicaoInvalida(
+                    "Posição fora dos limites do tabuleiro (" + linhas + "x" + colunas + ").");
+        }
+        return casas[linha][coluna];
     }
 
     public boolean jogadaValida(Jogada jogada) {
         return dentroDosLimites(jogada)
-                && casas[jogada.getLinha()][jogada.getColuna()] == Peca.VAZIA;
+                && Objects.equals(casas[jogada.getLinha()][jogada.getColuna()], Peca.VAZIA);
     }
 
     public void colocar(Jogada jogada, Peca peca) {
         if (!jogadaValida(jogada)) {
-            throw new IllegalArgumentException("Jogada inválida.");
+            throw new ExcecaoJogadaInvalida("Posição inválida ou já ocupada.");
         }
-
         casas[jogada.getLinha()][jogada.getColuna()] = peca;
+    }
+
+    public void colocarInicial(int linha, int coluna, Peca peca) {
+        if (!dentroDosLimites(linha, coluna)) {
+            throw new ExcecaoConfiguracaoInvalida(
+                    "Peça inicial fora dos limites: (" + (linha + 1) + ", " + (coluna + 1) + ").");
+        }
+        if (!casas[linha][coluna].isVazia()) {
+            throw new ExcecaoConfiguracaoInvalida(
+                    "Posição inicial duplicada: (" + (linha + 1) + ", " + (coluna + 1) + ").");
+        }
+        casas[linha][coluna] = peca;
+    }
+
+    public Peca remover(int linha, int coluna) {
+        Peca removida = getPeca(linha, coluna);
+        casas[linha][coluna] = Peca.VAZIA;
+        return removida;
+    }
+
+    public void mover(Jogada jogada) {
+        if (!jogada.possuiOrigem()) {
+            throw new ExcecaoJogadaInvalida("Movimento exige origem e destino.");
+        }
+        Peca peca = remover(jogada.getLinhaOrigem(), jogada.getColunaOrigem());
+        colocar(jogada, peca);
+    }
+
+    public int contarPecas(Peca peca) {
+        int total = 0;
+        for (int l = 0; l < linhas; l++) {
+            for (int c = 0; c < colunas; c++) {
+                if (Objects.equals(casas[l][c], peca)) {
+                    total++;
+                }
+            }
+        }
+        return total;
     }
 
     public boolean estaCheio() {
         for (Peca[] linha : casas) {
             for (Peca peca : linha) {
-                if (peca == Peca.VAZIA) {
+                if (peca.isVazia()) {
                     return false;
                 }
             }
-        }
-        return true;
-    }
-
-    public boolean temVitoria(Peca peca, int quantidade) {
-        int[][] direcoes = {
-                {0, 1},  // horizontal
-                {1, 0},  // vertical
-                {1, 1},  // diagonal para a direita
-                {1, -1}  // diagonal para a esquerda
-        };
-
-        for (int linha = 0; linha < linhas; linha++) {
-            for (int coluna = 0; coluna < colunas; coluna++) {
-                for (int[] direcao : direcoes) {
-                    if (temSequencia(linha, coluna, direcao[0], direcao[1],
-                            peca, quantidade)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean temSequencia(int linha, int coluna, int passoLinha,
-                                 int passoColuna, Peca peca, int quantidade) {
-        for (int i = 0; i < quantidade; i++) {
-            if (!dentroDosLimites(linha, coluna) || casas[linha][coluna] != peca) {
-                return false;
-            }
-
-            linha += passoLinha;
-            coluna += passoColuna;
         }
         return true;
     }
