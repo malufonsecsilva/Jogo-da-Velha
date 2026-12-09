@@ -1,0 +1,23 @@
+{
+  "game": "Duelo de Captura",
+  "board": {
+    "rows": 5,
+    "columns": 5
+  },
+  "players": {
+    "count": 2,
+    "symbols": ["A", "B"]
+  },
+  "initialPieces": [
+    { "symbol": "A", "row": 0, "col": 1 },
+    { "symbol": "A", "row": 0, "col": 3 },
+    { "symbol": "B", "row": 4, "col": 1 },
+    { "symbol": "B", "row": 4, "col": 3 }
+  ],
+  "rules": {
+    "movement": { "type": "ORTHOGONAL_STEP", "maxSteps": 1 },
+    "capture": "JUMP_CAPTURE",
+    "winCondition": { "type": "ELIMINATION" },
+    "allowDraw": false
+  }
+}
