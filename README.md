@@ -1,4 +1,4 @@
-# Board Game Engine — Entrega Final
+# Board Game Engine 
 
 Projeto da disciplina **Linguagem de Programação Orientada a Objetos (LPOO) — 2026.2**, Escola Politécnica de Pernambuco (POLI/UPE).
 
