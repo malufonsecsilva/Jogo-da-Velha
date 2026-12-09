@@ -8,7 +8,12 @@ import com.google.gson.Strictness;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class CarregadorJogo {
@@ -16,39 +21,90 @@ public class CarregadorJogo {
             .setStrictness(Strictness.STRICT)
             .create();
 
-    private static final Map<String, Supplier<RegraPosicionamento>> POSICIONAMENTOS =
-            Map.of(
-                    "EMPTY_POSITION", PosicaoLivre::new,
-                    "GRAVITY", Gravidade::new
-            );
+    @FunctionalInterface
+    public interface FabricaCondicaoVitoria {
+        CondicaoVitoria criar(JsonObject config, int linhas, int colunas);
+    }
+
+    private static final Map<String, Supplier<RegraPosicionamento>> POSICIONAMENTOS = Map.of(
+            "EMPTY_POSITION", PosicaoLivre::new,
+            "GRAVITY", Gravidade::new
+    );
+
+    private static final Map<String, Function<JsonObject, RegraMovimentacao>> MOVIMENTACOES = Map.of(
+            "ORTHOGONAL_STEP", cfg -> new MovimentoOrtogonal(inteiroOpcional(cfg, "maxSteps", 1)),
+            "DIAGONAL_STEP", cfg -> new MovimentoDiagonal(inteiroOpcional(cfg, "maxSteps", 1))
+    );
+
+    private static final Map<String, Supplier<RegraCaptura>> CAPTURAS = Map.of(
+            "NONE", SemCaptura::new,
+            "JUMP_CAPTURE", CapturaPorSalto::new
+    );
+
+    private static final Map<String, FabricaCondicaoVitoria> CONDICOES_VITORIA = Map.of(
+            "ALIGNMENT", (cfg, linhas, colunas) -> {
+                int quantidade = inteiro(cfg.get("quantity"), "winCondition.quantity");
+                if (quantidade < 2 || quantidade > Math.max(linhas, colunas)) {
+                    throw new ExcecaoConfiguracaoInvalida(
+                            "A quantidade para vencer (" + quantidade + ") deve caber no tabuleiro.");
+                }
+                return new Alinhamento(quantidade);
+            },
+            "ELIMINATION", (cfg, linhas, colunas) -> new Eliminacao(),
+            "REACH_POSITION", (cfg, linhas, colunas) -> {
+                int row = inteiro(cfg.get("row"), "winCondition.row");
+                int col = inteiro(cfg.get("col"), "winCondition.col");
+                if (row < 0 || row >= linhas || col < 0 || col >= colunas) {
+                    throw new ExcecaoConfiguracaoInvalida(
+                            "Posição alvo de vitória fora dos limites do tabuleiro.");
+                }
+                return new AlcancarPosicao(row, col);
+            }
+    );
+
+    public record PecaInicial(int linha, int coluna, Peca peca) {}
 
     public static final class Configuracao {
         public final String nome;
         public final int linhas;
         public final int colunas;
-        public final Peca peca1;
-        public final Peca peca2;
+        public final List<Peca> pecasJogadores;
+        public final List<PecaInicial> pecasIniciais;
         public final RegraPosicionamento posicionamento;
+        public final RegraMovimentacao movimentacao;
+        public final RegraCaptura captura;
         public final CondicaoVitoria condicaoVitoria;
+        public final boolean permitirEmpate;
 
         private Configuracao(String nome, int linhas, int colunas,
-                             Peca peca1, Peca peca2,
+                             List<Peca> pecasJogadores,
+                             List<PecaInicial> pecasIniciais,
                              RegraPosicionamento posicionamento,
-                             CondicaoVitoria condicaoVitoria) {
+                             RegraMovimentacao movimentacao,
+                             RegraCaptura captura,
+                             CondicaoVitoria condicaoVitoria,
+                             boolean permitirEmpate) {
             this.nome = nome;
             this.linhas = linhas;
             this.colunas = colunas;
-            this.peca1 = peca1;
-            this.peca2 = peca2;
+            this.pecasJogadores = pecasJogadores;
+            this.pecasIniciais = pecasIniciais;
             this.posicionamento = posicionamento;
+            this.movimentacao = movimentacao;
+            this.captura = captura;
             this.condicaoVitoria = condicaoVitoria;
+            this.permitirEmpate = permitirEmpate;
+        }
+
+        public boolean isModoMovimentacao() {
+            return movimentacao != null;
         }
     }
 
     public Configuracao carregar(Path arquivo) throws IOException {
         JsonObject raiz = GSON.fromJson(Files.readString(arquivo), JsonObject.class);
         if (raiz == null) {
-            throw new IllegalArgumentException("O arquivo deve conter um objeto JSON.");
+            throw new ExcecaoConfiguracaoInvalida("O arquivo deve conter um objeto JSON.");
         }
 
         String nome = texto(raiz.get("game"), "game");
@@ -57,93 +113,154 @@ public class CarregadorJogo {
         int linhas = inteiro(tabuleiro.get("rows"), "board.rows");
         int colunas = inteiro(tabuleiro.get("columns"), "board.columns");
         if (linhas < 1 || linhas > 99 || colunas < 1 || colunas > 99) {
-            throw new IllegalArgumentException(
+            throw new ExcecaoConfiguracaoInvalida(
                     "As dimensões do tabuleiro devem estar entre 1 e 99.");
         }
 
         JsonObject jogadores = objeto(raiz, "players");
-        if (inteiro(jogadores.get("count"), "players.count") != 2) {
-            throw new IllegalArgumentException("O jogo deve ter dois jogadores.");
+        int qtdJogadores = inteiro(jogadores.get("count"), "players.count");
+        if (qtdJogadores < 2) {
+            throw new ExcecaoConfiguracaoInvalida("O jogo deve ter pelo menos dois jogadores.");
         }
 
         JsonElement simbolos = jogadores.get("symbols");
         if (simbolos == null || !simbolos.isJsonArray()) {
-            throw new IllegalArgumentException("players.symbols deve ser uma lista.");
+            throw new ExcecaoConfiguracaoInvalida("players.symbols deve ser uma lista.");
         }
 
         JsonArray lista = simbolos.getAsJsonArray();
-        if (lista.size() != 2) {
-            throw new IllegalArgumentException("Informe um símbolo para cada jogador.");
+        if (lista.size() != qtdJogadores) {
+            throw new ExcecaoConfiguracaoInvalida(
+                    "Informe exatamente " + qtdJogadores + " símbolo(s) em players.symbols.");
         }
 
-        Peca peca1 = peca(lista.get(0));
-        Peca peca2 = peca(lista.get(1));
-        if (peca1 == peca2) {
-            throw new IllegalArgumentException("Os símbolos devem ser diferentes.");
+        List<Peca> pecasJogadores = new ArrayList<>();
+        Set<Peca> unicas = new HashSet<>();
+        for (JsonElement elem : lista) {
+            Peca p = peca(elem);
+            if (!unicas.add(p)) {
+                throw new ExcecaoConfiguracaoInvalida("Símbolo duplicado entre jogadores: " + p.getSimbolo());
+            }
+            pecasJogadores.add(p);
+        }
+
+        List<PecaInicial> pecasIniciais = new ArrayList<>();
+        if (raiz.has("initialPieces") && !raiz.get("initialPieces").isJsonNull()) {
+            if (!raiz.get("initialPieces").isJsonArray()) {
+                throw new ExcecaoConfiguracaoInvalida("initialPieces deve ser uma lista.");
+            }
+            for (JsonElement elem : raiz.getAsJsonArray("initialPieces")) {
+                if (!elem.isJsonObject()) {
+                    throw new ExcecaoConfiguracaoInvalida("Cada item de initialPieces deve ser um objeto JSON.");
+                }
+                JsonObject item = elem.getAsJsonObject();
+                Peca p = peca(item.get("symbol"));
+                if (!unicas.contains(p)) {
+                    throw new ExcecaoConfiguracaoInvalida(
+                            "Peça inicial usa símbolo não pertencente a nenhum jogador: " + p.getSimbolo());
+                }
+                int r = inteiro(item.get("row"), "initialPieces.row");
+                int c = inteiro(item.get("col"), "initialPieces.col");
+                pecasIniciais.add(new PecaInicial(r, c, p));
+            }
         }
 
         JsonObject regras = objeto(raiz, "rules");
-        String tipoPosicao = texto(regras.get("placement"), "rules.placement");
-        Supplier<RegraPosicionamento> criarRegra = POSICIONAMENTOS.get(tipoPosicao);
-        if (criarRegra == null) {
-            throw new IllegalArgumentException(
-                    "Regra de posicionamento desconhecida: " + tipoPosicao);
+
+        RegraPosicionamento posicionamento = null;
+        RegraMovimentacao movimentacao = null;
+
+        if (regras.has("movement") && !regras.get("movement").isJsonNull()) {
+            JsonObject movObj = objeto(regras, "movement");
+            String tipoMov = texto(movObj.get("type"), "rules.movement.type");
+            Function<JsonObject, RegraMovimentacao> criarMov = MOVIMENTACOES.get(tipoMov);
+            if (criarMov == null) {
+                throw new ExcecaoConfiguracaoInvalida("Regra de movimentação '" + tipoMov + "' não reconhecida.");
+            }
+            movimentacao = criarMov.apply(movObj);
+            if (pecasIniciais.isEmpty()) {
+                throw new ExcecaoConfiguracaoInvalida(
+                        "Jogos com movimentação exigem 'initialPieces' no arquivo de configuração.");
+            }
+        } else {
+            String tipoPosicao = texto(regras.get("placement"), "rules.placement");
+            Supplier<RegraPosicionamento> criarRegra = POSICIONAMENTOS.get(tipoPosicao);
+            if (criarRegra == null) {
+                throw new ExcecaoConfiguracaoInvalida("Regra de posicionamento '" + tipoPosicao + "' não reconhecida.");
+            }
+            posicionamento = criarRegra.get();
+        }
+
+        RegraCaptura captura = new SemCaptura();
+        if (regras.has("capture") && !regras.get("capture").isJsonNull()) {
+            String tipoCaptura = texto(regras.get("capture"), "rules.capture");
+            Supplier<RegraCaptura> criarCap = CAPTURAS.get(tipoCaptura);
+            if (criarCap == null) {
+                throw new ExcecaoConfiguracaoInvalida("Regra de captura '" + tipoCaptura + "' não reconhecida.");
+            }
+            captura = criarCap.get();
         }
 
         JsonObject vitoria = objeto(regras, "winCondition");
         String tipoVitoria = texto(vitoria.get("type"), "winCondition.type");
-        if (!tipoVitoria.equals("ALIGNMENT")) {
-            throw new IllegalArgumentException(
-                    "Condição de vitória desconhecida: " + tipoVitoria);
+        FabricaCondicaoVitoria criarVitoria = CONDICOES_VITORIA.get(tipoVitoria);
+        if (criarVitoria == null) {
+            throw new ExcecaoConfiguracaoInvalida("Regra de vitória '" + tipoVitoria + "' não reconhecida.");
         }
+        CondicaoVitoria condicaoVitoria = criarVitoria.criar(vitoria, linhas, colunas);
 
-        int quantidade = inteiro(vitoria.get("quantity"), "winCondition.quantity");
-        if (quantidade < 1 || quantidade > Math.max(linhas, colunas)) {
-            throw new IllegalArgumentException(
-                    "A quantidade para vencer deve caber no tabuleiro.");
-        }
+        boolean permitirEmpate = !regras.has("allowDraw")
+                || (regras.get("allowDraw").isJsonPrimitive() && regras.get("allowDraw").getAsBoolean());
 
-        return new Configuracao(nome, linhas, colunas, peca1, peca2,
-                criarRegra.get(), new Alinhamento(quantidade));
+        return new Configuracao(nome, linhas, colunas, pecasJogadores, pecasIniciais,
+                posicionamento, movimentacao, captura, condicaoVitoria, permitirEmpate);
     }
 
-    private JsonObject objeto(JsonObject pai, String campo) {
+    private static JsonObject objeto(JsonObject pai, String campo) {
         JsonElement valor = pai.get(campo);
         if (valor == null || !valor.isJsonObject()) {
-            throw new IllegalArgumentException(campo + " deve ser um objeto JSON.");
+            throw new ExcecaoConfiguracaoInvalida(campo + " deve ser um objeto JSON.");
         }
         return valor.getAsJsonObject();
     }
 
-    private String texto(JsonElement valor, String campo) {
+    private static String texto(JsonElement valor, String campo) {
         if (valor == null || !valor.isJsonPrimitive()
                 || !valor.getAsJsonPrimitive().isString()
                 || valor.getAsString().isBlank()) {
-            throw new IllegalArgumentException(campo + " deve ser um texto preenchido.");
+            throw new ExcecaoConfiguracaoInvalida(campo + " deve ser um texto preenchido.");
         }
-        return valor.getAsString();
+        return valor.getAsString().trim();
     }
 
-    private int inteiro(JsonElement valor, String campo) {
+    private static int inteiro(JsonElement valor, String campo) {
         if (valor != null && valor.isJsonPrimitive()
                 && valor.getAsJsonPrimitive().isNumber()) {
             try {
                 return valor.getAsBigDecimal().intValueExact();
             } catch (ArithmeticException | NumberFormatException e) {
-                throw new IllegalArgumentException(campo + " deve ser um inteiro.", e);
+                throw new ExcecaoConfiguracaoInvalida(campo + " deve ser um inteiro.", e);
             }
         }
-        throw new IllegalArgumentException(campo + " deve ser um inteiro.");
+        throw new ExcecaoConfiguracaoInvalida(campo + " deve ser um inteiro.");
     }
 
-    private Peca peca(JsonElement valor) {
-        String simbolo = texto(valor, "players.symbols");
-        if (simbolo.equals("X")) {
-            return Peca.X;
+    private static int inteiroOpcional(JsonObject obj, String campo, int padrao) {
+        if (!obj.has(campo) || obj.get(campo).isJsonNull()) {
+            return padrao;
         }
-        if (simbolo.equals("O")) {
-            return Peca.O;
+        int val = inteiro(obj.get(campo), campo);
+        if (val < 1) {
+            throw new ExcecaoConfiguracaoInvalida(campo + " deve ser maior que zero.");
         }
-        throw new IllegalArgumentException("Os símbolos disponíveis são X e O.");
+        return val;
+    }
+
+    private static Peca peca(JsonElement valor) {
+        String simbolo = texto(valor, "símbolo da peça");
+        if (simbolo.length() != 1) {
+            throw new ExcecaoConfiguracaoInvalida("Cada símbolo de peça deve ter exatamente 1 caractere.");
+        }
+        return Peca.of(simbolo.charAt(0));
     }
 }

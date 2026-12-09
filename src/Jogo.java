@@ -1,31 +1,27 @@
-/** Controla a partida. */
+import java.util.List;
+
+/** controla a partida. */
 public class Jogo {
     private Tabuleiro tabuleiro;
-    private final Jogador[] jogadores;
+    private final List<Jogador> jogadores;
     private final Console console;
     private int indiceAtual;
     private StatusPartida status;
     private Jogador vencedor;
-    private final RegraPosicionamento posicionamento;
-    private final CondicaoVitoria condicaoVitoria;
-    private final int linhas;
-    private final int colunas;
+    private final CarregadorJogo.Configuracao config;
 
-    public Jogo(Jogador jogador1, Jogador jogador2, Console console,
-            int linhas, int colunas,
-            RegraPosicionamento posicionamento,
-            CondicaoVitoria condicaoVitoria) {
-            this.jogadores = new Jogador[] {jogador1, jogador2};
-            this.console = console;
-            this.linhas = linhas;
-            this.colunas = colunas;
-            this.posicionamento = posicionamento;
-            this.condicaoVitoria = condicaoVitoria;
-            reiniciar();
+    public Jogo(List<Jogador> jogadores, Console console, CarregadorJogo.Configuracao config) {
+        this.jogadores = List.copyOf(jogadores);
+        this.console = console;
+        this.config = config;
+        reiniciar();
     }
 
     public void reiniciar() {
-        this.tabuleiro = new Tabuleiro(linhas, colunas);
+        this.tabuleiro = new Tabuleiro(config.linhas, config.colunas);
+        for (CarregadorJogo.PecaInicial pi : config.pecasIniciais) {
+            this.tabuleiro.colocarInicial(pi.linha(), pi.coluna(), pi.peca());
+        }
         this.indiceAtual = 0;
         this.status = StatusPartida.EM_ANDAMENTO;
         this.vencedor = null;
@@ -44,39 +40,47 @@ public class Jogo {
     private void jogarPartida() {
         while (status == StatusPartida.EM_ANDAMENTO) {
             tabuleiro.exibir();
-            Jogador atual = jogadores[indiceAtual];
-            executarTurno(atual);
-            atualizarStatus(atual);
+            Jogador atual = jogadores.get(indiceAtual);
+            Jogada ultimaJogada = executarTurno(atual);
+            atualizarStatus(atual, ultimaJogada);
             if (status == StatusPartida.EM_ANDAMENTO) {
-                indiceAtual = (indiceAtual + 1) % jogadores.length;
+                indiceAtual = (indiceAtual + 1) % jogadores.size();
             }
         }
         tabuleiro.exibir();
         if (status == StatusPartida.VITORIA) {
             System.out.println("Vitória de " + vencedor + "!");
         } else {
-            System.out.println("Empate (deu velha)!");
+            System.out.println("Empate!");
         }
     }
 
-    private void executarTurno(Jogador atual) {
+    private Jogada executarTurno(Jogador atual) {
         while (true) {
             try {
-                int[] entrada = console.lerJogada(atual, posicionamento.instrucao());
-                Jogada jogada = posicionamento.resolver(tabuleiro, entrada);
-                tabuleiro.colocar(jogada, atual.getPeca());
-                return;
-            } catch (IllegalArgumentException e) {
+                if (config.isModoMovimentacao()) {
+                    int[] entrada = console.lerJogada(atual, config.movimentacao.instrucao());
+                    Jogada jogada = config.movimentacao.resolver(tabuleiro, atual.getPeca(), entrada);
+                    config.captura.aplicar(tabuleiro, jogada, atual.getPeca());
+                    tabuleiro.mover(jogada);
+                    return jogada;
+                } else {
+                    int[] entrada = console.lerJogada(atual, config.posicionamento.instrucao());
+                    Jogada jogada = config.posicionamento.resolver(tabuleiro, entrada);
+                    tabuleiro.colocar(jogada, atual.getPeca());
+                    return jogada;
+                }
+            } catch (ExcecaoEngine | IllegalArgumentException e) {
                 System.out.println("Jogada inválida: " + e.getMessage());
             }
         }
     }
 
-    private void atualizarStatus(Jogador atual) {
-        if (condicaoVitoria.atingida(tabuleiro, atual.getPeca())) {
+    private void atualizarStatus(Jogador atual, Jogada ultimaJogada) {
+        if (config.condicaoVitoria.atingida(tabuleiro, ultimaJogada, atual.getPeca(), jogadores)) {
             status = StatusPartida.VITORIA;
             vencedor = atual;
-        } else if (tabuleiro.estaCheio()) {
+        } else if (config.permitirEmpate && tabuleiro.estaCheio()) {
             status = StatusPartida.EMPATE;
         }
     }
