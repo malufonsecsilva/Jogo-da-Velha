@@ -1,3 +1,5 @@
+import java.util.List;
+
 public class Alinhamento implements CondicaoVitoria {
     private static final int[][] DIRECOES = {
             {0, 1},  // horizontal
@@ -13,12 +15,11 @@ public class Alinhamento implements CondicaoVitoria {
     }
 
     @Override
-    public boolean atingida(Tabuleiro tabuleiro, Peca peca) {
+    public boolean atingida(Tabuleiro tabuleiro, Jogada ultimaJogada, Peca pecaAtual, List<Jogador> todosJogadores) {
         for (int linha = 0; linha < tabuleiro.getLinhas(); linha++) {
             for (int coluna = 0; coluna < tabuleiro.getColunas(); coluna++) {
                 for (int[] direcao : DIRECOES) {
-                    if (temSequencia(tabuleiro, linha, coluna,
-                            direcao[0], direcao[1], peca)) {
+                    if (temSequencia(tabuleiro, linha, coluna, direcao[0], direcao[1], pecaAtual)) {
                         return true;
                     }
                 }
@@ -28,13 +29,12 @@ public class Alinhamento implements CondicaoVitoria {
     }
 
     private boolean temSequencia(Tabuleiro tabuleiro, int linha, int coluna,
-                                int passoLinha, int passoColuna, Peca peca) {
+                                 int passoLinha, int passoColuna, Peca peca) {
         for (int i = 0; i < quantidade; i++) {
             if (!tabuleiro.dentroDosLimites(linha, coluna)
-                    || tabuleiro.getPeca(linha, coluna) != peca) {
+                    || !tabuleiro.getPeca(linha, coluna).equals(peca)) {
                 return false;
             }
-
             linha += passoLinha;
             coluna += passoColuna;
         }
